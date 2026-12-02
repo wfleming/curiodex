@@ -28,6 +28,7 @@ export function CurioShowPage({ id }: { id?: string; path?: string }) {
   const [curio, setCurio] = useState<Curio | null>(null)
   const [editing, setEditing] = useState(false)
   const [removing, setRemoving] = useState<number[]>([])
+  const [draftTags, setDraftTags] = useState<string[]>([])
   const [error, setError] = useState<string | null>(null)
 
   async function load() {
@@ -65,9 +66,17 @@ export function CurioShowPage({ id }: { id?: string; path?: string }) {
       setError(await errorMessage(res))
       return
     }
-    await Promise.all(removing.map((attachmentId) => api.api.attachments[':id'].$delete({ param: { id: String(attachmentId) } })))
+    await Promise.all([
+      ...removing.map((attachmentId) => api.api.attachments[':id'].$delete({ param: { id: String(attachmentId) } })),
+      saveTags(draftTags),
+    ])
     stopEditing()
     await load()
+  }
+
+  function startEditing() {
+    setDraftTags(curio!.tags.map((t) => t.name))
+    setEditing(true)
   }
 
   function stopEditing() {
@@ -84,9 +93,8 @@ export function CurioShowPage({ id }: { id?: string; path?: string }) {
     route('/')
   }
 
-  async function changeTags(names: string[]) {
+  async function saveTags(names: string[]) {
     const current = curio!.tags
-    setCurio({ ...curio!, tags: names.map((name) => current.find((t) => t.name === name) ?? { id: -1, name }) })
     const added = names.filter((name) => !current.some((t) => t.name === name))
     const removed = current.filter((t) => !names.includes(t.name))
     const param = { id: String(curio!.id) }
@@ -94,7 +102,6 @@ export function CurioShowPage({ id }: { id?: string; path?: string }) {
       ...added.map((name) => api.api.curios[':id'].tags.$post({ param, json: { name } })),
       ...removed.map((t) => api.api.curios[':id'].tags[':tagId'].$delete({ param: { ...param, tagId: String(t.id) } })),
     ])
-    await load()
   }
 
   async function addEvent(e: Event) {
@@ -171,6 +178,10 @@ export function CurioShowPage({ id }: { id?: string; path?: string }) {
             Date relinquished
             <input name="dateRelinquished" type="date" onInput={checkRelinquished} defaultValue={toDateInput(curio.dateRelinquished)} />
           </label>
+          <div class="field">
+            Tags
+            <TagInput value={draftTags} onChange={setDraftTags} />
+          </div>
           {curio.attachments.length > 0 && (
             <div class="field">
               Attachments
@@ -190,7 +201,7 @@ export function CurioShowPage({ id }: { id?: string; path?: string }) {
           <div class="page-header">
             <h1>{curio.name}</h1>
             <div class="actions">
-              <button type="button" onClick={() => setEditing(true)}>
+              <button type="button" onClick={startEditing}>
                 Edit
               </button>
               <button type="button" class="danger" onClick={deleteCurio}>
@@ -217,7 +228,15 @@ export function CurioShowPage({ id }: { id?: string; path?: string }) {
               </>
             )}
           </dl>
-          <TagInput value={curio.tags.map((t) => t.name)} onChange={changeTags} />
+          {curio.tags.length > 0 && (
+            <ul class="tag-list" aria-label="Tags">
+              {curio.tags.map((t) => (
+                <li class="tag" key={t.id}>
+                  {t.name}
+                </li>
+              ))}
+            </ul>
+          )}
           <div class="attachments">
             <h2>Attachments</h2>
             <AttachmentGrid attachments={curio.attachments} />
